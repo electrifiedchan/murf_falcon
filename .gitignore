@@ -3,3 +3,9 @@
 !.env.example
 .DS_Store
 *.db
+
+# local runtime data and leftovers
+*.sqlite
+*.sqlite.bak
+__pycache__/
+_temp_friend*/
