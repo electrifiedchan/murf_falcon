@@ -26,6 +26,38 @@ backend/src/agent.py  (LiveKit Agents AgentSession)
                                      tables: users, escalations, calls
 ```
 
+## Project Structure
+
+```
+murf_falcon/
+├── backend/                      # Python voice agent (uv)
+│   ├── src/
+│   │   ├── agent.py              # Voice pipeline, system prompt, 8 function tools, maths agent
+│   │   ├── tools.py              # Free Dictionary + LanguageTool API calls, offline simulation
+│   │   ├── db.py                 # SQLite: learner profiles, escalation tickets, call outcomes
+│   │   └── run_outbound.py       # Script to trigger an outbound SIP call
+│   ├── tests/test_agent.py       # Starter template's LLM-judged tests (not updated)
+│   ├── Dockerfile                # Backend agent container
+│   ├── .env.example              # Backend env var names
+│   └── pyproject.toml            # Python dependencies
+├── frontend/                     # Next.js app (pnpm)
+│   ├── app/
+│   │   ├── page.tsx              # Voice session page
+│   │   ├── teacher-dashboard/    # View and resolve escalation tickets
+│   │   ├── dashboard/            # Call outcome charts
+│   │   └── api/
+│   │       ├── token/            # LiveKit access token
+│   │       ├── escalations/      # Read/update tickets in SQLite
+│   │       └── stats/            # Call outcome totals from SQLite
+│   ├── components/               # LiveKit Agents UI + app components (incl. Fallback Test toggle)
+│   ├── app-config.ts             # Branding: Shiksha AI name, title, agent name
+│   └── .env.example              # Frontend env var names
+├── challenges/                   # Day 1 to Day 9 task write-ups from the challenge
+├── RED_TEAM.md                   # 10 red-team prompts and results
+├── start_app.sh / start_app.ps1  # Start LiveKit (if installed), backend and frontend
+└── LICENSE
+```
+
 ## What I Built
 
 All of the agent logic is in `backend/src/agent.py`, `backend/src/tools.py` and `backend/src/db.py`.
