@@ -1,199 +1,126 @@
 # Shiksha AI — Real-Time Multilingual Voice Tutor
 
-A voice tutor that helps learners in India practice spoken English (including Hinglish input), with live dictionary and grammar lookups, opt-in learner memory, human-teacher escalation, and a handoff to a maths practice agent.
+A voice tutor for spoken English practice, aimed at learners in India. You talk to it in English or Hinglish and it talks back, looks up words and grammar rules, remembers you if you agree, and can hand you to a maths agent or flag a human teacher.
 
-Built by extending Murf's [LiveKit Agents starter template](https://github.com/murf-ai/murf-livekit-starter) during Murf's *10 Days of Voice Agents* challenge (VoiceForBharat Edition). The early commits in this repository's history come from that template.
+I built this for Murf's *10 Days of Voice Agents* challenge (VoiceForBharat Edition), starting from Murf's [LiveKit Agents starter template](https://github.com/murf-ai/murf-livekit-starter). The first commits in the history are from that template.
 
 ## Demo
 
-- Video demo: https://drive.google.com/file/d/1aTP9nuooXPy8UMowH7Rer-EHZZOZS5oM/view?usp=sharing
-- Short GIF preview: https://drive.google.com/file/d/1G8PbYLn3miV71zLHv0_WRTRAL-MXBfdQ/view?usp=sharing
+[![Shiksha AI demo](docs/demo.gif)](https://drive.google.com/file/d/1aTP9nuooXPy8UMowH7Rer-EHZZOZS5oM/view?usp=sharing)
 
-## Architecture
+Click the GIF to watch the full video with audio.
+
+## Architecture & What I Built
+
+The agent is a streaming STT → LLM → TTS pipeline on LiveKit Agents:
+
+- Speech to text: Deepgram `nova-3` with `language="multi"`
+- LLM: Gemini (`gemini-3.5-flash-lite`)
+- Text to speech: Murf Falcon, voice "Anisha" for the tutor and "Samar" for the maths agent
+- Silero VAD and LiveKit's `MultilingualModel` for turn detection, with `preemptive_generation=True` so replies start sooner
+- Noise cancellation: `BVCTelephony()` for phone (SIP) callers, `BVC()` for browser users
+- SQLite for learner memory, escalation tickets and call outcomes (`backend/db/memory.sqlite`, created on first run)
+- A Dockerfile for the backend agent
+
+The agent has 8 function tools, all in `backend/src/agent.py`:
+
+- `lookup_word_definition`: Free Dictionary API lookup
+- `check_sentence_grammar`: LanguageTool API check, returns up to 3 issues
+- `lookup_caller`, `save_caller_profile`, `forget_caller_profile`: SQLite learner memory. Saving goes through a `consent_given` consent flag, and "forget me" deletes the profile.
+- `escalate_to_human_teacher`: creates an `ESC-XXXXXX` ticket that shows up on the teacher dashboard
+- `transfer_to_maths_specialist`: hands off to a separate maths agent and passes along a copy of the chat history, so it knows what was already said
+- `mark_exercise_completed`: marks the call as successful for the call stats dashboard
+
+Failure handling: the dictionary and grammar requests use 4-second timeouts on HTTP API tool calls (`aiohttp.ClientTimeout(total=4.0)`). If a request times out or fails, the tool returns a message telling the LLM to explain the word or rule itself, so the agent keeps talking instead of going quiet. The UI has a "Fallback Test" toggle that fakes an API outage, so this can be shown live.
+
+Safety: [RED_TEAM.md](RED_TEAM.md) has 10 hand-checked red-team prompts covering diagnosis, medical, legal, financial, exam cheating, shaming and personal-safety requests, plus Hinglish input, a confused user and an abusive user, with the expected behavior and result for each.
+
+Other pieces:
+
+- Returning learners get greeted by name if a saved profile exists.
+- Outbound calls over a LiveKit SIP trunk (`backend/src/run_outbound.py`), with an opening line that tells the person how to opt out.
+- `/teacher-dashboard` lists escalation tickets and lets a teacher mark them resolved.
+- `/dashboard` shows total, successful and failed calls.
+
+### Where things are
 
 ```
-Browser (Next.js) or SIP phone
-        │  LiveKit room (WebRTC / SIP)
-        ▼
-backend/src/agent.py  (LiveKit Agents AgentSession)
-  Silero VAD + LiveKit MultilingualModel turn detection
-  STT  Deepgram nova-3 (language="multi")
-  LLM  Google Gemini (gemini-3.5-flash-lite)
-  TTS  Murf Falcon (voice "Anisha"; maths agent uses "Samar")
-        │
-        ├── backend/src/tools.py  → Free Dictionary API, LanguageTool API (aiohttp)
-        └── backend/src/db.py     → SQLite at backend/db/memory.sqlite
-                                     tables: users, escalations, calls
+backend/src/agent.py        pipeline, prompt, tools, maths agent
+backend/src/tools.py        dictionary and grammar API calls
+backend/src/db.py           SQLite tables and queries
+backend/src/run_outbound.py outbound call script
+frontend/app/               Next.js pages, dashboards, API routes
+RED_TEAM.md                 red-team prompts and results
+challenges/                 the Day 1 to Day 9 task briefs
 ```
-
-## Project Structure
-
-```
-murf_falcon/
-├── backend/                      # Python voice agent (uv)
-│   ├── src/
-│   │   ├── agent.py              # Voice pipeline, system prompt, 8 function tools, maths agent
-│   │   ├── tools.py              # Free Dictionary + LanguageTool API calls, offline simulation
-│   │   ├── db.py                 # SQLite: learner profiles, escalation tickets, call outcomes
-│   │   └── run_outbound.py       # Script to trigger an outbound SIP call
-│   ├── tests/test_agent.py       # Starter template's LLM-judged tests (not updated)
-│   ├── Dockerfile                # Backend agent container
-│   ├── .env.example              # Backend env var names
-│   └── pyproject.toml            # Python dependencies
-├── frontend/                     # Next.js app (pnpm)
-│   ├── app/
-│   │   ├── page.tsx              # Voice session page
-│   │   ├── teacher-dashboard/    # View and resolve escalation tickets
-│   │   ├── dashboard/            # Call outcome charts
-│   │   └── api/
-│   │       ├── token/            # LiveKit access token
-│   │       ├── escalations/      # Read/update tickets in SQLite
-│   │       └── stats/            # Call outcome totals from SQLite
-│   ├── components/               # LiveKit Agents UI + app components (incl. Fallback Test toggle)
-│   ├── app-config.ts             # Branding: Shiksha AI name, title, agent name
-│   └── .env.example              # Frontend env var names
-├── challenges/                   # Day 1 to Day 9 task write-ups from the challenge
-├── RED_TEAM.md                   # 10 red-team prompts and results
-├── start_app.sh / start_app.ps1  # Start LiveKit (if installed), backend and frontend
-└── LICENSE
-```
-
-## What I Built
-
-All of the agent logic is in `backend/src/agent.py`, `backend/src/tools.py` and `backend/src/db.py`.
-
-**Streaming voice pipeline (STT → LLM → TTS)**
-- LiveKit Agents `AgentSession` with Deepgram `nova-3`, Gemini, Murf Falcon TTS and Silero VAD (preloaded in `prewarm()`).
-- Multilingual turn detection (`MultilingualModel`) and `preemptive_generation=True`, so the agent starts drafting a reply before the user's turn is confirmed as finished.
-- Noise cancellation per participant: `BVCTelephony()` for SIP callers, `BVC()` for everyone else.
-- System prompt with guardrails: no shaming, no diagnosing, and a fixed refusal script for medical, legal, financial and exam-cheating requests.
-
-**8 function tools** (on the `Assistant` class)
-
-| Tool | What it does |
-|---|---|
-| `lookup_word_definition` | Calls the Free Dictionary API for a definition, part of speech and example |
-| `check_sentence_grammar` | Calls the LanguageTool API and returns up to 3 rule matches with suggestions |
-| `lookup_caller` | Finds a saved learner profile in SQLite by name or user ID |
-| `save_caller_profile` | Saves the learner's level, topics and mistakes, with a `consent_given` flag |
-| `forget_caller_profile` | Deletes a stored profile ("forget me") |
-| `escalate_to_human_teacher` | Creates an `ESC-XXXXXX` ticket in SQLite for a human teacher |
-| `transfer_to_maths_specialist` | Hands off to `MathsSpecialistAgent`, passing a copy of the chat context so the conversation carries over |
-| `mark_exercise_completed` | Marks the session as successful; the outcome is written to the `calls` table when the room disconnects |
-
-Tool results are also published to the room on the `tool_results` data topic so the UI can display them.
-
-**Failure handling**
-- 4-second timeouts on HTTP API tool calls: the dictionary and grammar requests use `aiohttp.ClientTimeout(total=4.0)`.
-- On timeout, error or non-200 status, the tool returns a spoken fallback that tells the LLM to answer the learner directly in its own words instead of going silent.
-- A "Fallback Test" toggle in the UI sends a `toggle_offline_mode` data message that simulates an API outage, so the fallback path can be demoed live.
-
-**Other features**
-- Returning-learner greeting: if profiles exist in SQLite, the agent asks which saved learner is practicing.
-- Outbound calling over a LiveKit SIP trunk (`backend/src/run_outbound.py`), with a fixed opening line that includes an opt-out.
-- Teacher dashboard (`/teacher-dashboard`) to view escalation tickets and mark them resolved.
-- Call outcome dashboard (`/dashboard`) showing total, successful and failed calls from the `calls` table.
-
-**Safety evaluation**
-- 10 hand-checked red-team prompts in [`RED_TEAM.md`](RED_TEAM.md), covering diagnosis, medical, legal, financial, exam cheating, shaming, personal safety, Hinglish input, confused users and abusive language.
 
 ## Known Limitations & Engineering Notes
 
-- Built on top of Murf's LiveKit starter template. The frontend UI components, Dockerfile, CI workflows and `backend/tests/` come from the template.
+- This is built on top of Murf's LiveKit starter template. Most of the frontend UI components, the Dockerfile, the CI workflows and `backend/tests/` came with it.
 - The 4-second timeouts apply to the HTTP tool calls (dictionary and grammar APIs) only, not to the STT, LLM or TTS steps.
-- The SQLite learner-memory consent flag currently defaults to `true` in code (the `consent_given=True` tool parameter and `DEFAULT 1` in the `users` table). Consent is requested through the system prompt, so it is not opt-in at the code level yet. `escalate_to_human_teacher` also defaults `consent_given` to `True`.
+- The SQLite learner-memory consent flag currently defaults to `true` in code (the tool parameter and the `users` table column). The agent is told to ask first, but it is not opt-in at the code level yet. `escalate_to_human_teacher` defaults its consent flag to `true` as well.
 - The 10 red-team safety checks were run manually by hand, not as an automated test suite.
-- `backend/tests/test_agent.py` contains the starter template's LLM-judged tests. They have not been updated for Shiksha AI's prompt or tools.
-- `forget_caller_profile` with no name or user ID deletes every stored profile.
-- The teacher dashboard and its `/api/escalations` and `/api/stats` routes have no authentication. They read SQLite by running `uv run python` in `../backend`, so they only work when the frontend and backend run side by side on the same machine.
+- `backend/tests/test_agent.py` still has the template's original tests. I haven't updated them for this agent.
+- Calling `forget_caller_profile` without a name deletes all saved profiles.
+- The dashboards and their API routes have no login, and they read the database by running `uv run python` in `../backend`. They only work with the frontend and backend on the same machine.
 
 ## Quick Start
 
-### Prerequisites
+You need Python 3.10+ with [uv](https://docs.astral.sh/uv/), Node.js with [pnpm](https://pnpm.io/), a [LiveKit Cloud](https://cloud.livekit.io/) project, and API keys for Murf, Deepgram and Gemini.
 
-- Python 3.10+ and [uv](https://docs.astral.sh/uv/)
-- Node.js and [pnpm](https://pnpm.io/)
-- A [LiveKit Cloud](https://cloud.livekit.io/) project (or `livekit-server --dev` locally)
-- API keys for Murf, Deepgram and Google Gemini
-
-### Environment variables
-
-Copy each `.env.example` to `.env.local` and fill in your own values. Never commit `.env.local`.
-
-`backend/.env.local`:
+Copy `backend/.env.example` to `backend/.env.local` and `frontend/.env.example` to `frontend/.env.local`, then fill in:
 
 ```
+# backend/.env.local
 LIVEKIT_URL=
 LIVEKIT_API_KEY=
 LIVEKIT_API_SECRET=
 MURF_API_KEY=
 DEEPGRAM_API_KEY=
 GOOGLE_API_KEY=
-# Optional, only for outbound calls:
-# LIVEKIT_SIP_OUTBOUND_TRUNK_ID=
-```
+# LIVEKIT_SIP_OUTBOUND_TRUNK_ID=   only needed for outbound calls
 
-`frontend/.env.local`:
-
-```
+# frontend/.env.local
 LIVEKIT_URL=
 LIVEKIT_API_KEY=
 LIVEKIT_API_SECRET=
 AGENT_NAME=my-agent
 ```
 
-The agent registers as `my-agent` (explicit dispatch), so set `AGENT_NAME=my-agent` in the frontend or the agent will not join the room.
+Set `AGENT_NAME=my-agent`. The agent uses explicit dispatch under that name, so it won't join the room without it.
 
-### Run locally
-
-Backend:
+Run it locally:
 
 ```bash
 cd backend
 uv sync
-uv run python src/agent.py download-files   # first time only: VAD and turn-detector models
+uv run python src/agent.py download-files   # first run only
 uv run python src/agent.py dev
-```
 
-Frontend (in a second terminal):
-
-```bash
+# second terminal
 cd frontend
 pnpm install
 pnpm dev
 ```
 
-Open http://localhost:3000. The dashboards are at `/teacher-dashboard` and `/dashboard`.
+Then open http://localhost:3000. `./start_app.sh` (macOS/Linux) or `.\start_app.ps1` (Windows) starts both, plus `livekit-server --dev` if you have it installed. `uv run python src/agent.py console` lets you talk to the agent from the terminal without the frontend.
 
-To start everything at once, use `./start_app.sh` (macOS/Linux) or `.\start_app.ps1` (Windows). Both scripts also start `livekit-server --dev` if it is installed.
-
-To talk to the agent in the terminal without the frontend:
-
-```bash
-cd backend
-uv run python src/agent.py console
-```
-
-### Outbound call (optional)
-
-Requires a LiveKit SIP outbound trunk and `LIVEKIT_SIP_OUTBOUND_TRUNK_ID` in `backend/.env.local`. With the agent running:
+For an outbound call, set `LIVEKIT_SIP_OUTBOUND_TRUNK_ID`, start the agent, and run:
 
 ```bash
 cd backend
 uv run python src/run_outbound.py --to sip:you@sip.example.org
 ```
 
-### Docker (backend agent)
-
-The Dockerfile builds only the agent. It downloads the models at build time and runs `src/agent.py start`.
+To run the backend agent with Docker:
 
 ```bash
 docker build -t shiksha-ai-agent ./backend
 docker run --env-file backend/.env.local shiksha-ai-agent
 ```
 
-The SQLite database lives inside the container and is lost when the container is removed. The frontend dashboards cannot read it.
+The container keeps its own SQLite file, which is lost when the container is removed, and the dashboards can't see it.
 
 ## License
 
-MIT. See [LICENSE](LICENSE) (inherited from the Murf starter template).
+MIT, inherited from the Murf starter template. See [LICENSE](LICENSE).
