@@ -49,7 +49,46 @@ def init_db() -> None:
             )
             """
         )
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS calls (
+                session_id TEXT PRIMARY KEY,
+                successful INTEGER NOT NULL,
+                ended_at TEXT NOT NULL
+            )
+            """
+        )
         conn.commit()
+
+
+def record_call_outcome(successful: bool, session_id: str) -> None:
+    """Record whether a call ended successfully.
+
+    The agent calls this from both the room-disconnect and participant-disconnect
+    handlers, so it upserts on session_id: one row per call, never two.
+    """
+    init_db()
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO calls (session_id, successful, ended_at) VALUES (?, ?, ?)
+            ON CONFLICT(session_id) DO UPDATE SET
+                successful = MAX(successful, excluded.successful),
+                ended_at = excluded.ended_at
+            """,
+            (session_id, 1 if successful else 0, datetime.now(timezone.utc).isoformat()),
+        )
+        conn.commit()
+
+
+def get_call_stats() -> dict[str, int]:
+    """Totals for the telemetry dashboard: all calls, successful, failed."""
+    init_db()
+    with get_connection() as conn:
+        total, successful = conn.execute(
+            "SELECT COUNT(*), COALESCE(SUM(successful), 0) FROM calls"
+        ).fetchone()
+    return {"total": total, "successful": successful, "failed": total - successful}
 
 
 def get_all_user_profiles() -> list[dict[str, Any]]:
