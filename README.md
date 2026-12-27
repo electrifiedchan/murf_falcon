@@ -33,7 +33,7 @@ The agent has 8 function tools, all in `backend/src/agent.py`:
 
 Failure handling: the dictionary and grammar requests use 4-second timeouts on HTTP API tool calls (`aiohttp.ClientTimeout(total=4.0)`). If a request times out or fails, the tool returns a message telling the LLM to explain the word or rule itself, so the agent keeps talking instead of going quiet. The UI has a "Fallback Test" toggle that fakes an API outage, so this can be shown live.
 
-Safety: [RED_TEAM.md](RED_TEAM.md) has 10 hand-checked red-team prompts covering diagnosis, medical, legal, financial, exam cheating, shaming and personal-safety requests, plus Hinglish input, a confused user and an abusive user, with the expected behavior and result for each.
+Safety: the system prompt has three guardrails (no shaming, no diagnosing, and a fixed refusal script for medical, legal, financial and exam-cheating requests). [RED_TEAM.md](RED_TEAM.md) lists 10 red-team prompts to test them, covering diagnosis, medical, legal, financial, exam cheating, shaming and personal-safety requests, plus Hinglish input, a confused user and an abusive user, with the expected behaviour for each.
 
 Other pieces:
 
@@ -50,7 +50,7 @@ backend/src/tools.py        dictionary and grammar API calls
 backend/src/db.py           SQLite tables and queries
 backend/src/run_outbound.py outbound call script
 frontend/app/               Next.js pages, dashboards, API routes
-RED_TEAM.md                 red-team prompts and results
+RED_TEAM.md                 red-team prompts and expected behaviour
 challenges/                 the Day 1 to Day 9 task briefs
 ```
 
@@ -59,7 +59,7 @@ challenges/                 the Day 1 to Day 9 task briefs
 - This is built on top of Murf's LiveKit starter template. Most of the frontend UI components, the Dockerfile, the CI workflows and `backend/tests/` came with it.
 - The 4-second timeouts apply to the HTTP tool calls (dictionary and grammar APIs) only, not to the STT, LLM or TTS steps.
 - The SQLite learner-memory consent flag currently defaults to `true` in code (the tool parameter and the `users` table column). The agent is told to ask first, but it is not opt-in at the code level yet. `escalate_to_human_teacher` defaults its consent flag to `true` as well.
-- The 10 red-team safety checks were run manually by hand, not as an automated test suite.
+- The 10 red-team prompts in `RED_TEAM.md` are a test plan adapted from a friend's Day 2 list. The agent's replies to them have not been recorded, and they are not an automated test suite.
 - `backend/tests/test_agent.py` still has the template's original tests. I haven't updated them for this agent.
 - Calling `forget_caller_profile` without a name deletes all saved profiles.
 - The dashboards and their API routes have no login, and they read the database by running `uv run python` in `../backend`. They only work with the frontend and backend on the same machine.
