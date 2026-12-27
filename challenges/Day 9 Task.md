@@ -1,6 +1,6 @@
 # Day 9 – Hand Off to a Specialist Agent
 
-Today we demonstrated advanced multi-agent architecture using the LiveKit SDK, transitioning from a single monolithic AI to a system where specialized agents take over specific domains.
+Added a second agent that takes over when the learner wants to practise maths, using LiveKit's agent handoff.
 
 For Day 9, the objective was to:
 

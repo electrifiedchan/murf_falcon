@@ -5,7 +5,7 @@ Today involves building out proper telemetry and observing how our agent perform
 For Day 8, your objective is to:
 
 - **Step 1: Set up a Metrics Endpoint.** 
-  - Added an API route to securely expose total, successful, and failed voice calls from local SQLite.
+  - Added `/api/stats`, which returns total, successful and failed calls from the SQLite `calls` table. The agent marks a call successful with `mark_exercise_completed`, and the outcome is saved when the room disconnects. The route has no login.
 - **Step 2: Build a Custom Next.js Dashboard.** 
   - Designed the `Agent Telemetry Dashboard` located at `/dashboard`.
 - **Step 3: Render Real-time Visualizations.**

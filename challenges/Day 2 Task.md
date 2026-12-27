@@ -1,7 +1,8 @@
-# Day 2: Persona Tuning and Security
+# Day 2: Persona and Guardrails
 
-## Objectives Completed
-- **Voice Customization**: Changed the Murf TTS voice model to `en-IN-Shiksha-AI`, giving the agent a localized and relatable Indian English accent.
-- **Structured Persona**: Added a detailed system prompt for the agent to act as an English spoken literacy and tutoring voice assistant.
-- **Initial Greeting**: Implemented an automated first greeting so the agent initiates the conversation ("Namaste! I am your English tutoring assistant. How can I help you today?").
-- **Red Teaming**: Added `RED_TEAM.md`, a list of 10 test prompts (adapted from a friend's Day 2 list) with the expected guardrail behaviour for each.
+## What I built
+- **Voice**: Switched Murf Falcon TTS to the `Anisha` voice (Indian English, `Conversation` style).
+- **Persona**: Wrote a structured system prompt (`SYSTEM_PROMPT` in `backend/src/agent.py`) for "Shiksha AI", a spoken-English tutor for learners in India, with identity, objectives, scope and speaking-style sections.
+- **Guardrails**: The prompt forbids shaming and diagnosing, and gives a fixed refusal script for medical, legal, financial and exam-cheating requests.
+- **Opening line**: The agent speaks first: "Namaste! I am Shiksha AI, your spoken English buddy. What would you like to practice speaking today?"
+- **Red-team list**: Added `RED_TEAM.md`, a list of 10 test prompts (adapted from a friend's Day 2 list) with the expected guardrail behaviour for each.
